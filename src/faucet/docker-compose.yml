@@ -1,0 +1,105 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Faucet v0.1.15 turns a SQL database into a
+    # governed REST API and MCP server with role-
+    # based access control, API keys and a built-in
+    # admin UI. Packaged unmodified from the
+    # upstream author's official Docker Hub image
+    # faucetdb/faucet:0.1.15, version-pinned for
+    # amd64 and arm64 (verified from the Docker
+    # Hub API), not latest. One container: its own
+    # configuration lives in an embedded SQLite
+    # store, and a SQLite database file placed in
+    # the app data folder can be connected as a
+    # service (path /data/<file>.db), so no
+    # external database is required; connecting
+    # PostgreSQL, MySQL, SQL Server, Oracle or
+    # Snowflake servers you run is optional.
+    # Licence: MIT (upstream LICENSE bundled
+    # verbatim as upstream-LICENSE.txt); Faucet is
+    # a project of the Faucet contributors, and
+    # their names are not used to endorse this
+    # package.
+    image: faucetdb/faucet:0.1.15
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # One mount: the whole app data folder is
+    # /data inside the container. It holds the
+    # configuration store faucet.db (admin
+    # accounts, connected services, roles, API
+    # key hashes and the JWT signing secret) and
+    # any SQLite database files you place there to
+    # publish as APIs. Connection details for
+    # databases you connect, including passwords,
+    # are stored in faucet.db so Faucet can
+    # reconnect, so protect backups of this folder
+    # and restrict access to it. Privacy: deleting
+    # the app data folder deletes the
+    # configuration and the SQLite files in it
+    # together.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__:/data
+    # One port: admin UI, REST API, OpenAPI spec
+    # and MCP endpoint all share
+    # http://<NAS>:18965/ (8080 inside the
+    # container). Authentication, verified live:
+    # there is no default account. On first start
+    # open the UI immediately and complete the
+    # setup wizard to create the administrator
+    # with a strong, unique password of your
+    # choice; until then anyone who can reach port
+    # 18965 could claim the administrator account,
+    # and the setup endpoint closes (403) once an
+    # admin exists. API consumers authenticate
+    # with API keys you create, scoped by roles.
+    # Keep the port on your trusted LAN only and
+    # never forward it to the internet: the
+    # connection is unencrypted HTTP, so logins,
+    # API keys and database rows cross the LAN in
+    # clear text, and the OpenAPI document at
+    # /openapi.json is readable without
+    # authentication.
+    ports:
+      - "18965:8080"
+    # No secret is written in this file: the JWT
+    # signing secret is generated randomly on
+    # first start and persisted in the app data
+    # folder. Third-party API disclosure: Faucet
+    # connects out only to the database servers
+    # you configure; its anonymous usage telemetry
+    # (PostHog, on by default upstream) is
+    # disabled in this package with
+    # FAUCET_TELEMETRY=0, and there is no update
+    # check.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - FAUCET_TELEMETRY=0
+    # Runs as unprivileged uid/gid 1000 from the
+    # start. The image itself already runs as a
+    # non-root system user; the binary is world-
+    # executable and every write (configuration
+    # store, pid file, SQLite files you publish)
+    # is inside the mount above, so no root
+    # operation is needed. No privileged mode,
+    # host networking, devices or docker socket
+    # are needed.
+    user: "1000:1000"
+    # Healthcheck: BusyBox wget is in the image
+    # (the upstream image healthcheck uses the
+    # same probe); it checks the /healthz
+    # endpoint on loopback port 8080, which
+    # answers in every mode including first-run
+    # setup.
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+x-app-meta:
+  web:
+    port: 18965
+    protocol: http
